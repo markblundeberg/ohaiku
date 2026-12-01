@@ -14,6 +14,8 @@ Agent.state is one of
   'done'    turn finished in the last DONE_S seconds
   'free'    turn finished, waiting for you
   'asleep'  nothing for SLEEP_S seconds
+Agent.flag is the session's own 🚩 line, if its newest turn-end has one (a line that starts and ends with 🚩: it's
+waiting on you for that) and you haven't written to it since; else None. A peer's message doesn't clear it.
 """
 import calendar, glob, hashlib, json, os, re, time
 
@@ -168,6 +170,7 @@ _names = {}
 _born = {}
 _entry = {}
 _model = {}
+_flags = {}     # path -> (size, the 🚩 line or None)
 
 
 def _last_model(path):
@@ -189,6 +192,67 @@ def _last_model(path):
             n *= 4
     _model[path] = (size, model)
     return model
+
+
+FLAG = '\U0001F6A9'
+
+
+def _flag_line(text):
+    """the last line of a reply that starts and ends with 🚩 (outside code fences, markdown emphasis aside), without the flags"""
+    out, fence = None, False
+    for ln in text.split('\n'):
+        s = ln.strip()
+        if s.startswith('```'): fence = not fence; continue
+        s = s.strip('*_ ')
+        if not fence and len(s) > 2 and s.startswith(FLAG) and s.endswith(FLAG):
+            out = s.strip(FLAG).strip() or None
+    return out
+
+
+def _human(e):
+    """a message Mark wrote (or an interrupt, or a slash command): not a tool result, a peer's message or a harness note"""
+    if e.get('type') != 'user' or e.get('isMeta') or e.get('isCompactSummary') or e.get('isSidechain'): return False
+    o = e.get('origin')
+    if isinstance(o, dict) and o.get('kind'): return o['kind'] == 'human'
+    c = (e.get('message') or {}).get('content')
+    if isinstance(c, str): return True
+    return isinstance(c, list) and not any(isinstance(b, dict) and b.get('type') == 'tool_result' for b in c)
+
+
+def _flag(path):
+    """Agent.flag: the 🚩 line of the newest finished turn, unless Mark has written since (once per file size)"""
+    try: size = os.path.getsize(path)
+    except OSError: return None
+    if _flags.get(path, (None,))[0] == size: return _flags[path][1]
+    flag, n, done = None, 256 * 1024, False
+    with open(path, 'rb') as f:
+        while not done:
+            f.seek(max(0, size - n)); buf = f.read()
+            lines = buf.split(b'\n')
+            if size > n: lines = lines[1:]
+            mid, texts = None, []
+            for ln in reversed(lines):
+                if b'"user"' not in ln and b'"assistant"' not in ln: continue
+                try: e = json.loads(ln)
+                except ValueError: continue
+                m = e.get('message') or {}
+                if mid is not None:                       # gathering the rest of that reply (one entry per block)
+                    if e.get('type') == 'assistant' and m.get('id') == mid:
+                        texts += [b.get('text', '') for b in m.get('content') or [] if isinstance(b, dict) and b.get('type') == 'text']
+                        continue
+                    done = True; break
+                if _human(e): done = True; break          # he has written since: nothing waiting
+                if e.get('type') == 'assistant' and m.get('stop_reason') == 'end_turn' and not e.get('isApiErrorMessage'):
+                    mid = m.get('id') or object()
+                    texts = [b.get('text', '') for b in m.get('content') or [] if isinstance(b, dict) and b.get('type') == 'text']
+            else:
+                if mid is not None and n >= size: done = True
+            if mid is not None and (done or n >= size):
+                flag = _flag_line('\n'.join(reversed(texts))); done = True
+            if n >= size or n >= 16 * 1024 * 1024: done = True
+            n *= 4
+    _flags[path] = (size, flag)
+    return flag
 
 
 def _head_entry(path):
@@ -265,9 +329,14 @@ def live_sessions():
     return out
 
 
+FAKE_FLAGS = os.path.expanduser('~/.cache/ohaiku/fake-flags.json')   # for testing the pop-up: {"session name": "the flag"}
+
+
 def scan(within=2 * 3600, now=None):
     now = now or time.time()
     out = []
+    try: fake = json.load(open(FAKE_FLAGS))
+    except (OSError, ValueError): fake = {}
     live = live_sessions()
     for path in glob.glob(os.path.join(ROOT, '*', '*.jsonl')):
         try: mt = os.path.getmtime(path)
@@ -302,7 +371,7 @@ def scan(within=2 * 3600, now=None):
         if state == 'free': state = 'done' if age < DONE_S else ('asleep' if age > SLEEP_S else 'free')
         out.append(Agent(kind='session', id=sid, parent=None, name=name, names=[n for n in (title, aname) if n], state=state, cwd=p['cwd'] or '',
                          sends=p['sends'], pid=int(L['pid']) if L else None, sock=(L or {}).get('messagingSocketPath'), live=bool(L), tool=tool, last_tool=p['last_tool'], last_use=p['last_use'], frame=p['frame'], model=p['model'],
-                         age=age, look=_look(p['model'], sid, 'session'), born=_first_time(path), today=work_today(path)))
+                         age=age, look=_look(p['model'], sid, 'session'), born=_first_time(path), today=work_today(path), flag=fake.get(name) or _flag(path)))
         # subagents: shown while they run, and briefly once they finish
         for sp in glob.glob(os.path.join(os.path.dirname(path), sid, 'subagents', 'agent-*.jsonl')):
             try: smt = os.path.getmtime(sp)
@@ -323,7 +392,7 @@ def scan(within=2 * 3600, now=None):
             try: desc = json.load(open(sp[:-6] + '.meta.json')).get('description', '')
             except (OSError, ValueError): pass
             out.append(Agent(kind='sub', id=aid, parent=sid, name=desc or 'helper', names=[n for n in (title, aname) if n], state=sst, cwd=p['cwd'] or '', sends=q['sends'], pid=None, sock=None, live=False, tool=stool, last_tool=q['last_tool'],
-                             model=q['model'], age=sage, look=_look(q['model'], aid, 'sub'), born=_first_time(sp), today=0))
+                             model=q['model'], age=sage, look=_look(q['model'], aid, 'sub'), born=_first_time(sp), today=0, flag=None))
     return out
 
 

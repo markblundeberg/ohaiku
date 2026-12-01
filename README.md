@@ -68,6 +68,7 @@ what it's doing:
 | Agent, Workflow, SendMessage, SendUserFile | tossing seed packets; the subagents appear beside it, smaller, and leave when they finish |
 | AskUserQuestion, ExitPlanMode, PushNotification | waving a "?" — it wants you (blue name plate) |
 | waiting at a permission prompt or a dialog | the same, saying so: *may I? (permission)*, *a question for you*, *a dialog for you*... |
+| its last turn ended on a 🚩 line (below) | waving "?" with a red pennant by its name, saying the flag; it doesn't doze off until you answer |
 | hit a usage limit | a tea break, until the limit resets (*tea break: back at 5:30pm*; lavender plate) |
 | an API error ended the turn (529, 500, connection lost) | dizzy, with stars, for ten minutes (*oof: 529 overloaded*; pink plate) |
 | just finished | a happy bounce (green plate) |
@@ -90,6 +91,13 @@ permission prompt, input needed, a dialog...); that's how a permission prompt sh
 API errors come from the transcript (Claude Code writes them as synthetic assistant messages, with the reset time). A tool call is written to the transcript as it starts (checked October 2026; its result comes when it finishes),
 and while it runs the chibi shows it (busy, so never mistaken for idle). Sessions without a live record (Claude Desktop) fall back to
 the transcripts alone.
+
+**Flags.** If you ask your agents to end a turn with a line like `🚩 Approve the push to main? 🚩` whenever they need
+you (a line that starts and ends with 🚩, outside code), ohaiku treats it as a standing request: that chibi waves with a
+red pennant by its name and says the flag once. It stays that way until you write to that session (a message from another
+session doesn't count), or until a later turn ends without a flag. **While they're hidden**, a flagged session pops up on
+its own in the corner, and goes again once it's answered, so you can keep the row out of the way and still see who's
+waiting on you. To try it: put `{"<session name>": "a test flag"}` in `~/.cache/ohaiku/fake-flags.json`.
 
 New pets announce themselves in an XP-style balloon: *Found New Hardware: Haiku 5.5. Your new Haiku is installed and
 ready to use.* While the screen is locked they hide and hold still.

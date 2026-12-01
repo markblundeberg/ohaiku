@@ -181,6 +181,7 @@ class Chibi:
 
     def __init__(self, app, who, x, y, agent=None, scale=1.0, label=None):
         self.app, self.who, self.agent, self.label = app, who, agent, label
+        self.popped = False                               # shown while the rest are hidden: its 🚩 is waiting on you
         self.m = Strips.info(who)
         self.sc = scale * app.scale
         self.cpx = int(self.m['cell'] * self.sc)
@@ -233,13 +234,18 @@ class Chibi:
         self._plate = dict(txt=txt, fs=fs, tw=tw, th=th, x=(self.W - pw) / 2, y=self.foot + 1, w=pw, h=ph, pad=pad)
         return self._plate
 
+    def needy(self):
+        """it's waiting on you: a question or prompt on screen, or a 🚩 at the end of its last turn"""
+        a = self.agent
+        return bool(a and (a.state == 'ask' or getattr(a, 'flag', None)))
+
     def shape_input(self):
         if getattr(self, 'lem', None) is not None:      # a lemming: the whole body takes clicks (that's the game)
             self.win.input_shape_combine_region(cairo.Region(cairo.RectangleInt(int(self.W / 2 - self.cpx * .3),
                 int(self.foot - self.cpx * .78), int(self.cpx * .6), int(self.cpx * .8)))); return
         if not self.label: self.win.input_shape_combine_region(cairo.Region()); return    # pets: click-through
         P = self.plate(); reg = cairo.Region(cairo.RectangleInt(int(P['x']), int(P['y']), int(P['w']) + 1, int(P['h']) + 1))
-        self.calling = bool(self.agent and self.agent.state == 'ask')
+        self.calling = self.needy()
         if self.calling:          # waving at you: the whole chibi is a button
             reg.union(cairo.RectangleInt(int(self.W / 2 - self.cpx * .3), int(self.foot - self.cpx * .8), int(self.cpx * .6), int(self.cpx * .8)))
         self.win.input_shape_combine_region(reg)
@@ -257,6 +263,7 @@ class Chibi:
         if a is None: return None
         if a.state == 'think': return 'think'
         if a.state == 'ask': return 'ask'
+        if getattr(a, 'flag', None) and a.state in ('done', 'free', 'asleep'): return 'ask'    # its 🚩: still waiting on you
         if a.state == 'done': return 'done'
         if a.state == 'asleep': return 'sleep' if self.app.mode == 'perch' and not self.app.gallery_on else None   # playtime wakes everyone
         if a.state == 'limit': return 'tea'
@@ -386,8 +393,8 @@ class Chibi:
     def tick_draw(self):
         self._comp = self.companion()
         self.place()
-        if self.label and getattr(self, 'calling', None) is not None and self.calling != (self.agent.state == 'ask'): self.shape_input()
-        key = (self.state, self.frame(), round(self.duck, 2), self.agent.state if self.agent else None, round(self.shrink, 2), self.bloom(), round(self.squash(), 2),
+        if self.label and getattr(self, 'calling', None) is not None and self.calling != self.needy(): self.shape_input()
+        key = (self.state, self.frame(), round(self.duck, 2), self.agent.state if self.agent else None, bool(self.agent and getattr(self.agent, 'flag', None)), round(self.shrink, 2), self.bloom(), round(self.squash(), 2),
                self.who, self._comp and (round(self._comp[0]), round(self._comp[1])))
         if key != self.shown:
             self.shown = key; self.win.queue_draw()
@@ -432,7 +439,13 @@ class Chibi:
         a, P = self.agent, self.plate()
         cr.select_font_face('Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); cr.set_font_size(P['fs'])
         x0, y0, pw, ph = P['x'], P['y'], P['w'], P['h']
-        tone = {'ask': (.82, .9, 1), 'done': (.86, .96, .82), 'asleep': (.9, .88, .86), 'limit': (.9, .87, 1), 'error': (1, .86, .84)}.get(a.state if a else '', (1, .98, .95))
+        flag = bool(a and getattr(a, 'flag', None))
+        tone = {'ask': (.82, .9, 1), 'done': (.86, .96, .82), 'asleep': (.9, .88, .86), 'limit': (.9, .87, 1), 'error': (1, .86, .84)}.get('ask' if flag else a.state if a else '', (1, .98, .95))
+        if flag:                                            # a little red pennant on a pole, just left of the plate
+            px, py = x0 - 4, y0 + ph
+            cr.set_source_rgba(.29, .17, .11, .9); cr.set_line_width(1.4); cr.move_to(px, py); cr.line_to(px, py - ph - 9); cr.stroke()
+            cr.move_to(px + .6, py - ph - 9); cr.line_to(px + 10, py - ph - 5.5); cr.line_to(px + .6, py - ph - 2); cr.close_path()
+            cr.set_source_rgba(.86, .16, .14, 1); cr.fill_preserve(); cr.set_source_rgba(.45, .06, .05, .9); cr.set_line_width(.9); cr.stroke()
         r = ph / 2
         cr.new_path(); cr.arc(x0 + r, y0 + r, r, math.pi / 2, 3 * math.pi / 2); cr.arc(x0 + pw - r, y0 + r, r, -math.pi / 2, math.pi / 2); cr.close_path()
         cr.set_source_rgba(*tone, .92); cr.fill_preserve()
@@ -1273,7 +1286,7 @@ class Speech:
         w.connect('draw', self.draw)
         w.connect('realize', lambda *_: w.input_shape_combine_region(cairo.Region()))
         self.place()
-        if not app.hidden and not app.locked: w.show_all()
+        if (not app.hidden or getattr(who, 'popped', False)) and not app.locked: w.show_all()
 
     def place(self):
         c, wa = self.who, self.app.workarea()
@@ -1529,15 +1542,31 @@ class App:
                         and self.studying is None and not self.cascades:
                     self.cascades.append(Cascade(self, c))
         for c in new: c.x = c.slot; c.place()            # bloom where they'll stand
+        self.popups()
         for a in res:                                     # say what it needs, once, when that starts
-            key = (a.state, a.tool) if a.state in ('ask', 'limit', 'error') else None
+            key = (a.state, a.tool) if a.state in ('ask', 'limit', 'error') else ('flag', a.flag) if getattr(a, 'flag', None) else None
             if key != self.said.get(a.id):
                 self.said[a.id] = key
                 c = self.agents.get(a.id)
-                if key and c and c.state != 'spawn' and not self.hidden and not self.locked:
+                if key and c and c.state != 'spawn' and (not self.hidden or c.popped) and not self.locked:
+                    if key[0] == 'flag':
+                        f = a.flag if len(a.flag) <= 150 else a.flag[:149] + '…'
+                        self.speak(c, '\U0001F6A9 ' + f, 16.0, wrap=36); continue
                     txt = SAYS.get(a.tool, a.tool or '?') if a.state == 'ask' else ('tea break: %s' % a.tool if a.state == 'limit' else 'oof: %s' % a.tool)
                     self.speak(c, txt, 8.0)
         return False
+
+    def popups(self):
+        """while they're hidden, a session with a 🚩 waiting on you pops up anyway, and goes again once it's answered"""
+        for c in self.agents.values():
+            want = self.hidden and not self.locked and not c.gone and c.agent.kind == 'session' and bool(getattr(c.agent, 'flag', None))
+            if want and not c.popped:
+                c.popped = True; self.layout(); c.x = c.slot; c.place(); c.win.show_all()
+                self.said.pop(c.agent.id, None)                 # (so it says its flag as it comes up)
+            elif not want and c.popped:
+                c.popped = False
+                if self.hidden: c.win.hide()
+        self.layout()
 
     # -- where everyone stands ---------------------------------------------------------------------------
     def workarea(self):
@@ -1569,6 +1598,7 @@ class App:
     def layout(self):
         wa = self.workarea(); x = wa.x + wa.width - 60
         for c in self.order():
+            if self.hidden and not c.popped: continue      # (the popped-up ones line up from the corner)
             w = c.cpx * .7 + 6
             c.slot = x - w / 2; x -= w
 
@@ -1658,6 +1688,10 @@ class App:
 
     def keep_on_top(self):
         self.tk += 1
+        if self.tk % (HZ * 2) == 0 and self.hidden:
+            for c in [c for c in self.agents.values() if c.popped] + [b for b in self.speeches if getattr(b.who, 'popped', False)]:
+                gw = c.win.get_window()
+                if gw: gw.raise_()
         if self.tk % (HZ * 2) == 0 and not self.hidden:
             for c in ([self.snow] if self.snow else []) + ([self.lemov] if self.lemov else []) + self.everyone() + self.balloons + self.speeches + ([self.placard] if self.placard else []) + ([self.bounce] if self.bounce else []):
                 gw = c.win.get_window()
@@ -2661,8 +2695,11 @@ class App:
             for b in self.speeches: b.win.destroy()
             self.speeches = []
             if self.placard: self.placard.win.hide()
+            for c in self.agents.values(): c.popped = False
+            self.popups()                                    # (except whoever's waiting on you)
         elif m == 'show':
             self.hidden = False
+            for c in self.agents.values(): c.popped = False
             for c in self.everyone(): c.win.show_all()
             if self.theater: self.theater.show()
             if self.snow: self.snow.win.show_all()
@@ -2716,6 +2753,7 @@ class App:
                 st = dict(mode=self.mode, hidden=self.hidden, locked=self.locked, gallery=self.gal_why if self.gallery_on else 'off',
                           looks=getattr(self, 'gal_looks', 0), cast=[n for n, _ in self.gal_cast] if self.gallery_on else [],
                           agents={c.agent.name: c.agent.state + (':' + c.agent.tool if c.agent.tool else '') for c in self.agents.values()},
+                          flags={c.agent.name: dict(flag=c.agent.flag, popped=c.popped, shown=c.win.get_visible()) for c in self.agents.values() if getattr(c.agent, 'flag', None)},
                           pets=len(self.pets), snow=self.snow.kind if self.snow else None, theater=bool(self.theater),
                           where={c.agent.name: dict(x=round(c.x), y=round(c.y), on=c.on, home=self.workplace(c), state=c.state)
                                  for c in self.agents.values()})
