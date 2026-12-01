@@ -198,14 +198,17 @@ FLAG = '\U0001F6A9'
 
 
 def _flag_line(text):
-    """the last line of a reply that starts and ends with 🚩 (outside code fences, markdown emphasis aside), without the flags"""
+    """the last line of a reply that starts and ends with 🚩 (outside code fences, markdown emphasis and a short emoji
+    sign-off after it aside), without the flags"""
     out, fence = None, False
     for ln in text.split('\n'):
         s = ln.strip()
         if s.startswith('```'): fence = not fence; continue
         s = s.strip('*_ ')
-        if not fence and len(s) > 2 and s.startswith(FLAG) and s.endswith(FLAG):
-            out = s.strip(FLAG).strip() or None
+        if fence or not s.startswith(FLAG) or s.count(FLAG) < 2: continue
+        body, tail = s[1:].rsplit(FLAG, 1)
+        if len(tail) > 8 or any(ch.isalnum() for ch in tail): continue     # a sign-off after it is fine (" 🌻"), more words aren't
+        out = body.strip('*_ ').strip() or out
     return out
 
 
