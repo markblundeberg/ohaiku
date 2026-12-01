@@ -1,7 +1,7 @@
 """agents.py — what every Claude Code session on this machine is doing, read from the tails of their transcripts.
 
 Read-only: it looks at ~/.claude/projects/*/*.jsonl (and each session's subagents/) and never writes there.
-  scan() -> [Agent]   one per recently active session or running subagent
+  scan() -> [Agent]   one per recently active session or running subagent (and Antigravity's conversations, below)
 Agent.state is one of
   'think'   between steps (thinking, or a tool result just came back)
   'tool'    running a tool (Agent.tool says which). A tool call only reaches the transcript once it finishes, so
@@ -396,6 +396,83 @@ def scan(within=2 * 3600, now=None):
             except (OSError, ValueError): pass
             out.append(Agent(kind='sub', id=aid, parent=sid, name=desc or 'helper', names=[n for n in (title, aname) if n], state=sst, cwd=p['cwd'] or '', sends=q['sends'], pid=None, sock=None, live=False, tool=stool, last_tool=q['last_tool'],
                              model=q['model'], age=sage, look=_look(q['model'], aid, 'sub'), born=_first_time(sp), today=0, flag=None))
+    out += antigravity(now, within)
+    return out
+
+
+# --- Gemini's Antigravity (the IDE, its CLI `agy`, or `agy acp` under another app such as T3 Code) ----------------
+# Each app-data dir keeps conversation_summaries.db (a row per conversation: title, status, times) and
+# conversations/<id>.db (its steps: a type and a status code each). Read-only; a database without a -wal is opened
+# immutable so that reading it creates nothing beside it. The codes are the protobuf enums in agy (checked Dec 2026).
+_ag_born = {}     # conversation id -> when ohaiku first saw it (its place in the row)
+AG_ROOTS = ('~/.gemini/antigravity*', '~/.t3/userdata/providers/antigravity/*/*')
+AG_RUN = {'CASCADE_RUN_STATUS_RUNNING', 'CASCADE_RUN_STATUS_BUSY', 'CASCADE_RUN_STATUS_CANCELING'}
+AG_LIVE = {1, 2, 8, 9, 11}                            # step status: pending, running, generating, waiting, queued
+AG_WAITING, AG_ERROR = 9, 17                          # (status) waiting on you; (type) an error message
+AG_TOOLS = {21: 'Bash', 28: 'Bash', 65: 'Bash', 100: 'Bash', 112: 'Bash', 8: 'Read', 13: 'Read', 47: 'Read', 52: 'Read',
+            129: 'Read', 31: 'WebFetch', 5: 'Edit', 24: 'Edit', 86: 'Edit', 126: 'Edit', 7: 'Grep', 9: 'Grep', 25: 'Grep',
+            54: 'Grep', 73: 'Grep', 33: 'WebSearch', 85: 'Agent', 127: 'Agent', 38: 'mcp__antigravity', 138: 'AskUserQuestion'}
+AG_NAMED = {'run_command': 'Bash', 'read_file': 'Read', 'view_file': 'Read', 'edit_file': 'Edit', 'write_file': 'Edit',
+            'create_file': 'Edit', 'grep_search': 'Grep', 'find_by_name': 'Grep', 'list_dir': 'Grep', 'search_web': 'WebSearch',
+            'read_url_content': 'WebFetch', 'manage_task': 'TodoWrite'}
+
+
+def _ag_db(f):
+    import sqlite3
+    return sqlite3.connect('file:%s?mode=ro%s' % (f, '' if os.path.exists(f + '-wal') else '&immutable=1'), uri=True, timeout=.2)
+
+
+def _ag_time(ts):
+    """'2026-12-01 15:46:43.89686923+00:00' -> epoch seconds"""
+    try: return calendar.timegm(time.strptime(str(ts)[:19], '%Y-%m-%d %H:%M:%S'))
+    except ValueError: return 0
+
+
+def _ag_step(f):
+    """(state, tool) from a conversation's newest steps"""
+    try:
+        with _ag_db(f) as c: rows = c.execute('select step_type, status, substr(step_payload, 1, 120) from steps order by idx desc limit 4').fetchall()
+    except Exception: return None, None
+    for typ, st, pay in rows:
+        if typ in (14, 23, 90, 101): continue         # your message, a checkpoint, the harness's own notes
+        tool = AG_TOOLS.get(typ)
+        if typ == 132:                                # a generic tool call: its name is near the front ('call_..', 'run_command')
+            names = re.findall(rb'[a-z][a-z_]{2,40}', pay or b'')
+            n = next((x.decode() for x in names if not x.startswith(b'call_')), '')
+            tool = AG_NAMED.get(n) or ('mcp__' + n if n.startswith('mcp') else 'TodoWrite' if n else None)
+        if st == AG_WAITING: return 'ask', 'permission prompt' if tool != 'AskUserQuestion' else tool
+        if typ == AG_ERROR: return 'error', 'error'
+        if st in AG_LIVE: return ('tool', tool) if tool else ('think', None)
+        return 'think', None                          # the last step is finished: between steps
+    return 'think', None
+
+
+def antigravity(now, within=2 * 3600):
+    out = []
+    for root in AG_ROOTS:
+        for d in glob.glob(os.path.expanduser(root)):
+            sf = os.path.join(d, 'conversation_summaries.db')
+            if not os.path.exists(sf): continue
+            try:
+                with _ag_db(sf) as c:
+                    rows = c.execute('select conversation_id, title, last_modified_time, status, workspace_uris, killed, '
+                                     'parent_conversation_id, nesting_depth from conversation_summaries').fetchall()
+            except Exception: continue
+            for cid, title, lm, status, ws, killed, parent, depth in rows:
+                f = os.path.join(d, 'conversations', cid + '.db')
+                mt = max([_ag_time(lm)] + [os.path.getmtime(x) for x in (f, f + '-wal') if os.path.exists(x) and os.path.getsize(x)])   # (an empty -wal: any reader's open touches it)
+                running = status in AG_RUN
+                if killed or (now - mt > (600 if depth else within) and not running): continue
+                state, tool = _ag_step(f) if running else ('free', None)
+                age = now - mt
+                if state == 'free': state = 'done' if age < DONE_S else ('asleep' if age > SLEEP_S else 'free')
+                wsn = os.path.basename(re.sub(r'["\]\[/]+$', '', str(ws or '')).rstrip('/'))
+                name = (title or '').strip() or wsn or 'Antigravity'
+                sub = bool(depth and parent)
+                out.append(Agent(kind='sub' if sub else 'session', id='ag:' + cid, parent=('ag:' + parent) if sub else None, name=name,
+                                 names=[name], state=state, cwd=wsn, sends=[], pid=None, sock=None, live=running, tool=tool, last_tool=tool,
+                                 last_use=None, frame=None, model='gemini', age=age, look='look-antigravity', born=_ag_born.setdefault(cid, mt),
+                                 today=0, flag=None, harness='antigravity'))
     return out
 
 

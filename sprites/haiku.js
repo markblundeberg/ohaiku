@@ -627,7 +627,8 @@ function _hkPuffHood(K, V, yaw, F) {
 function _hkEye(K, ex, ey, side, ws, P, V, sc = 1.2) {
   const g = K.g, mode = P.eyes || 'open', blink = P.blink || 0, look = P.look || [0, 0];
   const S = x => ex + side * x * ws * sc, Y = y => ey + y * sc;
-  const irisC = V.eyes ? mix(HK.iris, '#a86a20', V.eyes) : HK.iris;
+  const IR = V.irises && V.irises[side];                 // a look can give each eye its own [deep, mid, light]
+  const irisC = IR ? IR[1] : V.eyes ? mix(HK.iris, '#a86a20', V.eyes) : HK.iris;
   if (mode === 'happy') { K.ink('eh' + side, bez([S(-11), Y(4)], [S(-6), Y(-9)], [S(6), Y(-9)], [S(11), Y(4)], 10), 4.6); return; }
   if (mode === 'laugh') { K.ink('el' + side, [[S(10), Y(-8)], [S(-8), Y(0)], [S(10), Y(8)]], 4.4); return; }
   if (mode === 'closed' || (blink >= .85 && mode !== 'panic' && mode !== 'dizzy')) { K.ink('ec' + side, bez([S(-11), Y(0)], [S(-5), Y(7)], [S(5), Y(7)], [S(11), Y(0)], 10), 4.2); return; }
@@ -649,7 +650,7 @@ function _hkEye(K, ex, ey, side, ws, P, V, sc = 1.2) {
   const ix = ex + look[0] * 4 * ws * sc + side * .6 * ws, iy = ey + 1.5 * sc + look[1] * 3 * sc;
   const irx = (wide ? 6.5 : 8.6) * ws * sc, iry = (wide ? 8.5 : 12.2) * sc;
   const gr = g.createLinearGradient(0, iy - iry, 0, iy + iry);
-  gr.addColorStop(0, HK.irisDeep); gr.addColorStop(.45, irisC); gr.addColorStop(1, HK.irisLight);
+  gr.addColorStop(0, IR ? IR[0] : HK.irisDeep); gr.addColorStop(.45, irisC); gr.addColorStop(1, IR ? IR[2] : HK.irisLight);
   g.beginPath(); g.ellipse(ix, iy, irx, iry, 0, 0, 7); g.fillStyle = gr; g.fill();
   K.ell(ix, iy + .5 * sc, irx * .45, iry * .45, '#3a160a');
   if (mode === 'sparkle') {

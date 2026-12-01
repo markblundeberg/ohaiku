@@ -1520,7 +1520,7 @@ class App:
             c = self.agents.get(a.id)
             if c is None:
                 wa = self.workarea()
-                c = Chibi(self, (a.kind == 'session' and Strips.custom(a.name)) or a.look, wa.x + wa.width - 80, self.floor(), agent=a, scale=.62 if a.kind == 'sub' else .82,
+                c = Chibi(self, self.look_for(a), wa.x + wa.width - 80, self.floor(), agent=a, scale=.62 if a.kind == 'sub' else .82,
                           label=a.name)
                 self.agents[a.id] = c; new.append(c)
             else:
@@ -1627,7 +1627,7 @@ class App:
             Strips.fresh()
             for c in self.agents.values():
                 if c.agent.kind != 'session': continue
-                want = Strips.custom(c.agent.name) or c.agent.look
+                want = self.look_for(c.agent)
                 if want != c.who: c.who, c.m = want, Strips.info(want)
         self.flowers = [f for f in self.flowers if f.tick(dt)]
         self.planes = [p for p in self.planes if p.tick(dt)]
@@ -2602,10 +2602,19 @@ class App:
             if u > 1.9:
                 P.win.destroy(); self.peeker = None; self.studying = None
 
+    @staticmethod
+    def look_for(a):
+        """a Claude session wears the look baked for its name, if any; anything else wears its own kind's (Antigravity's
+        conversations: look-antigravity, or a chibi Opus until that's baked)"""
+        if getattr(a, 'harness', None):
+            return a.look if a.look in Strips.meta else 'opus%d' % (zlib.crc32(a.id.encode()) % 4)
+        return (a.kind == 'session' and Strips.custom(a.name)) or a.look
+
     def focus(self, c):
         """raise the terminal window this session runs in (Claude Code titles it after the session); else Claude Desktop"""
         a = c.agent
         if a is None: return
+        if getattr(a, 'harness', None) or (a.kind == 'sub' and str(a.parent).startswith('ag:')): return    # (Antigravity's are in its own app)
         if a.kind == 'sub':
             parent = self.agents.get(a.parent)
             if parent: a = parent.agent

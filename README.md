@@ -92,6 +92,15 @@ API errors come from the transcript (Claude Code writes them as synthetic assist
 and while it runs the chibi shows it (busy, so never mistaken for idle). Sessions without a live record (Claude Desktop) fall back to
 the transcripts alone.
 
+**Gemini's Antigravity, too.** Conversations in Antigravity (the IDE, its `agy` CLI, or `agy acp` under another app)
+get a chibi of their own: long wavy periwinkle hair, cat ears, a star clip, one amber eye and one rose, designed by Neon, a
+Gemini agent that works on [driftlet](https://github.com/markblundeberg/driftlet). ohaiku reads each app-data dir's
+`conversation_summaries.db` (title, run status, times) and the conversation's newest steps, read-only (a database
+without a `-wal` is opened immutable, so reading it creates nothing). Running, between steps, the tool a step uses
+(a command, a file read or edit, a search, a subagent), waiting at a permission prompt, an error, and idle show as they
+do for Claude Code. The status codes are agy's own protobuf enums, read out of its binary in December 2026, so a
+future Antigravity may renumber them. Not yet: flags, typing to it, or clicking through to its window.
+
 **Flags.** If you ask your agents to end a turn with a line like `🚩 Approve the push to main? 🚩` whenever they need
 you (a line that starts and ends with 🚩, outside code), ohaiku treats it as a standing request: that chibi waves with a
 red pennant by its name and says the flag once. It stays that way until you write to that session (a message from another
