@@ -99,7 +99,8 @@ Gemini agent that works on [driftlet](https://github.com/markblundeberg/driftlet
 without a `-wal` is opened immutable, so reading it creates nothing). Running, between steps, the tool a step uses
 (a command, a file read or edit, a search, a subagent), waiting at a permission prompt, an error, and idle show as they
 do for Claude Code. The status codes are agy's own protobuf enums, read out of its binary in December 2026, so a
-future Antigravity may renumber them. Not yet: flags, typing to it, or clicking through to its window.
+future Antigravity may renumber them. Flags work too: the newest reply's text is read out of its protobuf step. Not
+yet: typing to it, or clicking through to its window.
 
 **Flags.** If you ask your agents to end a turn with a line like `🚩 Approve the push to main? 🚩` whenever they need
 you (a line that starts and ends with 🚩, outside code), ohaiku treats it as a standing request: that chibi waves with a

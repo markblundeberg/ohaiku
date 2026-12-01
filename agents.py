@@ -428,6 +428,49 @@ def _ag_time(ts):
     except ValueError: return 0
 
 
+def _pb_strings(b, depth=0):
+    """the UTF-8 strings in a protobuf message, found by walking its fields (sub-messages too); [] if it isn't one"""
+    out, i, n = [], 0, len(b)
+    def varint(i):
+        v, k = 0, 0
+        while i < n:
+            c = b[i]; i += 1; v |= (c & 0x7f) << k; k += 7
+            if c < 0x80: return v, i
+        raise ValueError
+    try:
+        while i < n:
+            key, i = varint(i); wt = key & 7
+            if key >> 3 == 0: raise ValueError
+            if wt == 0: _, i = varint(i)
+            elif wt == 1: i += 8
+            elif wt == 5: i += 4
+            elif wt == 2:
+                ln, i = varint(i)
+                if i + ln > n: raise ValueError
+                chunk = b[i:i + ln]; i += ln
+                sub = _pb_strings(chunk, depth + 1) if depth < 6 and ln > 1 else []
+                if sub: out += sub
+                else:
+                    try: out.append(chunk.decode('utf-8'))
+                    except UnicodeDecodeError: pass
+            else: raise ValueError
+        if i != n: raise ValueError
+    except (ValueError, IndexError):
+        return []
+    return out
+
+
+def _ag_flag(f):
+    """Agent.flag for an Antigravity conversation: the 🚩 line of its newest reply (a planner response), unless your
+    message came after it"""
+    try:
+        with _ag_db(f) as c: rows = c.execute('select step_type, step_payload from steps where step_type in (14, 15) order by idx desc limit 1').fetchall()
+    except Exception: return None
+    if not rows or rows[0][0] != 15: return None
+    texts = [t for t in _pb_strings(rows[0][1] or b'') if FLAG in t]
+    return _flag_line(max(texts, key=len)) if texts else None
+
+
 def _ag_step(f):
     """(state, tool) from a conversation's newest steps"""
     try:
@@ -472,7 +515,7 @@ def antigravity(now, within=2 * 3600):
                 out.append(Agent(kind='sub' if sub else 'session', id='ag:' + cid, parent=('ag:' + parent) if sub else None, name=name,
                                  names=[name], state=state, cwd=wsn, sends=[], pid=None, sock=None, live=running, tool=tool, last_tool=tool,
                                  last_use=None, frame=None, model='gemini', age=age, look='look-antigravity', born=_ag_born.setdefault(cid, mt),
-                                 today=0, flag=None, harness='antigravity'))
+                                 today=0, flag=None if sub else _ag_flag(f), harness='antigravity'))
     return out
 
 
