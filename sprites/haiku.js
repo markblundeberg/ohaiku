@@ -403,6 +403,7 @@ const HK_EXPR = {
   sparkle: { eyes: 'sparkle', mouth: 'huge', brow: .6, blush: .8 },
   dizzy: { eyes: 'dizzy', mouth: 'wavy', brow: .3, blush: .5 },
   smug: { eyes: 'smug', mouth: 'cat', brow: -.1, browTilt: -.4, blush: .6 },
+  deadpan: { eyes: 'deadpan', mouth: 'flat', brow: 0, browTilt: 0, blush: .4 },     // (the peer-review stare)
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -664,13 +665,15 @@ function _hkEye(K, ex, ey, side, ws, P, V, sc = 1.2) {
   let lidPts = null;
   if (mode === 'smug') lidPts = [[S(-14), Y(-20)], [S(14), Y(-20)], [S(14), Y(-ry / sc * .05)], [S(-14), Y(-ry / sc * .2)]];
   if (mode === 'determined') lidPts = [[S(-14), Y(-20)], [S(14), Y(-20)], [S(14), Y(-ry / sc * .62)], [S(-14), Y(ry / sc * .02)]];
+  if (mode === 'deadpan') lidPts = [[S(-14), Y(-20)], [S(14), Y(-20)], [S(14), Y(-ry / sc * .14)], [S(-14), Y(-ry / sc * .1)]];   // level, half down
   if (lidPts) { g.fillStyle = HK.skin; P2(g, lidPts); g.fill(); }
   g.restore();
   // lash line
   let top = bez([S(-11), Y(1)], [S(-9), Y(-ry / sc * 1.02)], [S(7), Y(-ry / sc * 1.15)], [S(11.5), Y(-ry / sc * .6)], 10);
   if (lidPts) top = [[S(-11.5), lidPts[3][1] + 1], [S(0), lerp(lidPts[3][1], lidPts[2][1], .5)], [S(11.5), lidPts[2][1] + .5]];
   K.ink('elu' + side, top, 4.8);
-  if (V.lash !== false) K.ink('elf' + side, [top[top.length - 2], [S(15), Y(-ry / sc * .85) - (lidPts ? -2 : 0)]], 2.4);
+  if (V.lash !== false && mode === 'deadpan') K.ink('elf' + side, [top[top.length - 1], [S(14.5), top[top.length - 1][1] - 1.5]], 2.4);   // (a short flick along the lid)
+  else if (V.lash !== false) K.ink('elf' + side, [top[top.length - 2], [S(15), Y(-ry / sc * .85) - (lidPts ? -2 : 0)]], 2.4);
   if (!wide) K.ink('ell' + side, [[S(-3), Y(ry / sc * .98)], [S(5), Y(ry / sc * .9)]], 1.4, { alpha: .6 });
 }
 
@@ -1108,13 +1111,13 @@ function drawHaiku(g, x, y, s = 1, pose = {}) {
   if (per.costume === 'sunflower') { V.flower = haikuFlower(0); V.hood = '#6f9a4f'; V.hoodShade = '#4d7536'; V.hoodTrim = '#d8e8b0'; V.sprout = false; V.star = false; V.patch = 'none'; }
   const move = pose.move || per.move || 'idle';
   const b = Math.floor(b0 * 8 + 1e-6) / 8;                // drawings held on 8ths of a beat
-  const exprName = pose.expr || per.expr || (move === 'freeze' ? 'panic' : pose.prop === 'stamp' ? 'determined' : 'neutral');
+  const exprName = (L && L.expr && L.expr(OH_STATE, pose)) || pose.expr || per.expr || (move === 'freeze' ? 'panic' : pose.prop === 'stamp' ? 'determined' : 'neutral');
   const K = charKit(g, t, s, { line: HK.line, seed: 'hk' + V.v, lineScale: pose.lineScale });
   if (move === 'peek') { _hkPeek(g, K, x, y, s, pose, V, b, exprName); return; }
   const M = _hkMove({ ...pose, move }, V, b, t);
   const E = { ...(HK_EXPR[M.expr && !pose.expr ? M.expr : exprName] || HK_EXPR.neutral) };
   const P = { ...E, look: pose.look || [0, 0], blink: pose.blink != null ? pose.blink : autoBlink(t, 'hk' + V.v), mouth: pose.mouth || E.mouth, eyes: pose.eyes || E.eyes };
-  if (P.eyes !== 'open' && P.eyes !== 'smug' && P.eyes !== 'determined') P.blink = 0;
+  if (P.eyes !== 'open' && P.eyes !== 'smug' && P.eyes !== 'determined' && P.eyes !== 'deadpan') P.blink = 0;
   const prop = pose.prop !== undefined && pose.prop !== null ? pose.prop : per.prop;
   const yaw = pose.yaw != null ? pose.yaw + M.yaw : M.yaw + (pose.facing && move !== 'march' && move !== 'spin' && move !== 'dive' ? pose.facing * .28 : 0);
   // extra landing squash
@@ -1371,6 +1374,7 @@ function haikuDrumHead(x, y, s, pose = {}) {
 //   behind   before the legs                            body   on the torso, in its tilt frame
 //   over     after the body, before the head            head   in the head's frame, after the face
 //   front    last: things held, things in front
+//   expr(state, pose) -> an HK_EXPR name, to override a state's face (or nothing)
 //   readBook(K, b, V)  instead of the open PROBLEM SET   book(K, marks, tex)  instead of the book under the stamp
 //   stampTexture()     the stamp's mark (a 400x200 canvas; use cached())
 //   spawn(g, o)        what it pops out of when it first appears, instead of a bloom (feet at the origin;

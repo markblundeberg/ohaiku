@@ -18,10 +18,13 @@ function agyHairGrad(g, y0, y1, light = 0) {
   gr.addColorStop(0, mix(AGY.hairDeep, AGY.hairLight, light)); gr.addColorStop(.35, AGY.hair); gr.addColorStop(.75, mix(AGY.hair, AGY.tip, .7)); gr.addColorStop(1, AGY.tip);
   return gr;
 }
-// a little four-pointed star, iridescent
+// a four-pointed sparkle with curved-in sides, iridescent
 function agyStar(K, n, x, y, r, a = 0, alpha = 1) {
-  const g = K.g, pts = [];
-  for (let i = 0; i < 10; i++) { const q = a - Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .46 : r; pts.push([x + Math.cos(q) * rr, y + Math.sin(q) * rr]); }
+  const g = K.g, pts = [], P = q => [x + Math.cos(a + q) * r, y + Math.sin(a + q) * r];
+  for (let i = 0; i < 4; i++) {
+    const q0 = -Math.PI / 2 + i * Math.PI / 2, q1 = q0 + Math.PI / 2, m = .2 * r, c = [x + Math.cos(a + q0 + Math.PI / 4) * m, y + Math.sin(a + q0 + Math.PI / 4) * m];
+    pts.push(...bez(P(q0), c, c, P(q1), 6).slice(0, -1));
+  }
   const gr = g.createLinearGradient(x - r, y - r, x + r, y + r); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.4, AGY.starA); gr.addColorStop(1, AGY.starB);
   g.save(); g.globalAlpha *= alpha; K.shape(n, pts, gr, { tex: .05, lw: Math.max(1, r * .14), color: AGY.starLine });
   K.ell(x - r * .18, y - r * .25, r * .16, r * .12, 'rgba(255,255,255,.9)'); g.restore();
@@ -33,11 +36,11 @@ function agyCurtain(K, V, c, back) {
   const X = (x, y) => hx + x * wf + sw * clamp((y - top) / 200);
   const bot = -46 + (back ? 6 : 0) - lift, curls = 7, L = [], R = [];
   for (let i = 0; i <= 16; i++) {                      // the outer edges: round over the crown, out over the shoulders, a slow wave down
-    const u = i / 16, y = lerp(top, bot, u), w = 36 + 40 * Math.sin(Math.min(1, u * 3.2) * Math.PI / 2) + 14 * Math.sin(Math.min(1, u * 1.4) * Math.PI / 2) + 7 * Math.sin(u * 10 + 1) * u;
+    const u = i / 16, y = lerp(top, bot, u), w = 36 + 40 * Math.sin(Math.min(1, u * 3.2) * Math.PI / 2) + 5 * Math.sin(Math.min(1, u * 1.4) * Math.PI / 2) + 5 * Math.sin(u * 10 + 1) * u;
     L.push([X(-w - 4 * Math.sin(u * 10 + 2), y), y]); R.push([X(w + 4 * Math.sin(u * 10), y), y]);
   }
   const hem = [];                                       // the ends: soft curls, alternating up and down
-  for (let i = 0; i <= curls; i++) { const u = i / curls, x = lerp(94, -94, u), dy = (i % 2 ? -9 : 7) + Math.sin(i * 2.3) * 3; hem.push([X(x, bot), bot + dy]); }
+  for (let i = 0; i <= curls; i++) { const u = i / curls, x = lerp(80, -80, u), dy = (i % 2 ? -5 : 5) + Math.sin(i * 2.3) * 3; hem.push([X(x, bot), bot + dy]); }
   const shape = crSpline([...R, ...hem, ...L.slice().reverse()], true, 4);
   K.shape(back ? 'agcB' : 'agc', shape, agyHairGrad(g, top, bot), { tex: .18, lw: 2.6, color: AGY.hairLine });
   for (let k = 0; k < 7; k++) {                         // strands, waving with the edge
@@ -48,13 +51,13 @@ function agyCurtain(K, V, c, back) {
 }
 function agyEar(K, n, x, y, s, tw, yaw, back) {
   // a cat ear standing on the crown: blue outside, pink inside with a tuft of white fur (s = side: -1 left, 1 right)
-  const g = K.g; g.save(); g.translate(x, y); g.rotate(s * .32 + tw);
+  const g = K.g; g.save(); g.translate(x, y); g.rotate(s * .55 + tw);
   const ws = Math.max(.55, Math.abs(Math.cos(yaw)));
-  const outer = crSpline([[-19 * ws, 8], [-14 * ws, -18], [-2 * s * ws, -34], [8 * ws, -24], [19 * ws, 8]], false, 5);
+  const outer = crSpline([[-25 * ws, 9], [-17 * ws, -16], [-3 * s * ws, -34], [10 * ws, -22], [25 * ws, 9]], false, 5);
   K.shape(n, [...outer, [0, 14]], agyHairGrad(g, -34, 10, .2), { tex: .15, lw: 2.4, color: AGY.hairLine });
   if (!back) {
-    K.shape(n + 'i', crSpline([[-11 * ws, 6], [-8 * ws, -13], [-2 * s * ws, -24], [5 * ws, -17], [11 * ws, 6]], false, 4), AGY.ear, { tex: .05, lw: 1.4, color: AGY.tipDeep });
-    for (const [a, l] of [[-.5, 13], [0, 16], [.5, 12]]) K.ink(n + 'f' + a, [[a * 8 * ws, 6], [a * 13 * ws + s * 2, 6 - l]], 1.6, { color: AGY.earFur, taper: true });
+    K.shape(n + 'i', crSpline([[-15 * ws, 6], [-10 * ws, -12], [-3 * s * ws, -24], [6 * ws, -16], [15 * ws, 6]], false, 4), AGY.ear, { tex: .05, lw: 1.4, color: AGY.tipDeep });
+    for (const [a, l] of [[-.8, 11], [-.4, 15], [0, 19], [.4, 15], [.8, 10]]) K.ink(n + 'f' + a, bez([a * 10 * ws, 7], [a * 12 * ws, 2 - l * .4], [a * 15 * ws + s * 3, 4 - l * .8], [a * 16 * ws + s * 4, 6 - l], 5), 1.7, { color: AGY.earFur, taper: true });
   }
   g.restore();
 }
@@ -78,8 +81,8 @@ ohLook('antigravity', {
 
   clip(K, x, y, k, yaw) {
     // the star clip: a bobby pin under an iridescent star
-    K.ink('agpin', [[x - 15 * k, y + 13 * k], [x + 8 * k, y + 2 * k]], 3 * k, { color: '#9aa6c8', taper: false });
-    agyStar(K, 'agclip', x + 4 * k, y - 2 * k, 17 * k, -.25);
+    K.ink('agpin', [[x - 17 * k, y + 15 * k], [x + 8 * k, y + 2 * k]], 3 * k, { color: '#9aa6c8', taper: false });
+    agyStar(K, 'agclip', x + 5 * k, y - 4 * k, 25 * k, .08);
   },
 
   behind(K, V, c) { if (Math.cos(c.yaw) > -.15) agyCurtain(K, V, c, false); },
@@ -93,7 +96,9 @@ ohLook('antigravity', {
     const ahoge = () => { const p = bez([sh + 4, -76], [sh + 2, -104], [sh + 26, -112], [sh + 22, -92], 10); K.ink('agah', p, 4.2, { color: AGY.hairLine }); K.ink('agah2', p, 2.4, { color: AGY.hair, taper: false }); };
     if (layer === 'behind') {
       if (cy <= -.15) return;
+      g.save(); g.beginPath(); g.rect(-120, -140, 240, 168); g.clip();       // (to the jaw: below it, her neck and the scarf)
       K.shape('agbk', polyCircle(sn * -12, -4, 74, 70, 30), agyHairGrad(g, -80, 70), { tex: .2, lw: 2.4, color: AGY.hairLine });
+      g.restore();
       return;
     }
     if (layer === 'back') {
@@ -113,7 +118,7 @@ ohLook('antigravity', {
       const wid = j => w * (.75 + .35 * Math.sin(j / 12 * Math.PI)) * (1 - .45 * (j / 12) ** 2) * .5 * (.25 + .75 * Math.min(1, j / 3));   // (the top tucks under the dome)
       const L = lk.map(([x, y], j) => [x - wid(j) + 3 * Math.sin(j * 1.3), y]), R = lk.map(([x, y], j) => [x + wid(j) + 3 * Math.sin(j * 1.3 + 1), y]);
       const tipC = lk[12];
-      const pts = crSpline([...L, [tipC[0] - s * 6, tipC[1] + 10], [tipC[0] + s * 8, tipC[1] + 4], ...R.reverse()], true, 3);
+      const pts = crSpline([...L, [tipC[0] - s * 4, tipC[1] + 8], [tipC[0] + s * 3, tipC[1] + 10], [tipC[0] + s * 8, tipC[1] + 5], ...R.reverse()], true, 3);
       K.shape('agfl' + s, pts, agyHairGrad(g, -40, 110), { tex: .2, lw: 2.2, color: AGY.hairLine });
       K.ink('agfls' + s, lk.slice(2, 11).map(([x, y]) => [x - s * 4, y]), 1, { color: AGY.hairLine, alpha: .45 }); K.ink('agflt' + s, lk.slice(3, 10).map(([x, y]) => [x + s * 5, y]), 1, { color: AGY.tipDeep, alpha: .4 });
     }
@@ -123,8 +128,8 @@ ohLook('antigravity', {
     const edge = [tips[0]];
     for (let i = 0; i < notch.length; i++) {
       const T = tips[i], N = notch[i], T2 = tips[i + 1];
-      edge.push(...bez(T, [T[0] + sd * 1.5, T[1] - 9], [N[0] - (N[0] - T[0]) * .25, N[1] + (T[1] - N[1]) * .45], N, 7).slice(1));
-      edge.push(...bez(N, [N[0] + (T2[0] - N[0]) * .15, N[1] + (T2[1] - N[1]) * .6], [T2[0] - sd * 2.5, T2[1] - 8], T2, 7).slice(1));
+      edge.push(...bez(T, [T[0] + 7, T[1] - 2], [N[0] - (N[0] - T[0]) * .25, N[1] + (T[1] - N[1]) * .45], N, 7).slice(1));   // (round tips: the edge runs left to right whichever way she faces)
+      edge.push(...bez(N, [N[0] + (T2[0] - N[0]) * .15, N[1] + (T2[1] - N[1]) * .6], [T2[0] - 7, T2[1] - 2], T2, 7).slice(1));
     }
     const n = tips.length - 1, dL = Math.min(-64, tips[0][0] - 6), dR = Math.max(64, tips[n][0] + 6);
     const top = bez([dR, -12], [dR + 10, -64], [38 + sh, -82], [sh, -82], 12).concat(bez([sh, -82], [-38 + sh, -82], [dL - 10, -64], [dL, -12], 12).slice(1));
@@ -161,11 +166,12 @@ ohLook('antigravity', {
       K.ink('agvr', [[off + X(-17), -131], [off, -98], [off + X(17), -131]], 2.6, { color: AGY.rib, taper: false });
     }
     // the scarf: coral, lined in teal, wound once, one end hanging in front with a teal fringe
-    const band = crSpline([[X(-31), -146], [X(31), -146], [X(34), -132], [X(25), -118], [X(-25), -118], [X(-34), -132]], true, 4);
+    const band = crSpline([[X(-30), -152], [X(30), -152], [X(37), -134], [X(28), -114], [X(-28), -114], [X(-37), -134]], true, 4);
     K.shape('agscb', band, AGY.scarf, { tex: .18, lw: 2.2, shade: gg => { gg.fillStyle = AGY.scarfD; gg.globalAlpha = .55; gg.fillRect(X(10), -152, 40, 30); } });
-    K.ink('agsct', [[X(-25), -119], [X(25), -119]], 2.6, { color: AGY.teal, taper: false });
+    K.ink('agsct', bez([X(-30), -118], [X(-12), -113], [X(12), -113], [X(30), -118], 8), 3.2, { color: AGY.teal, taper: false });
+    K.ink('agscf', bez([X(-34), -136], [X(-12), -128], [X(12), -128], [X(34), -136], 8), 1.3, { color: AGY.scarfD, alpha: .8 });
     if (cy > -.05) {
-      const kx = X(-sd * 15), ky = -124, hang = bez([kx, ky], [kx - sd * 4, ky + 16], [kx + sw * .5 - sd * 2, ky + 34], [kx + sw - sd * 4 + flut * .3, ky + 50], 14);
+      const kx = X(-sd * 16), ky = -120, hang = bez([kx, ky], [kx - sd * 4, ky + 16], [kx + sw * .5 - sd * 2, ky + 34], [kx + sw - sd * 4 + flut * .3, ky + 50], 14);
       const strip = _hkStrip(hang, 19);
       K.shape('agsch', strip, AGY.scarf, { tex: .18, lw: 2.2, shade: gg => { gg.fillStyle = AGY.scarfD; gg.globalAlpha = .5; const q = chTr(strip, 4, 5); P2(gg, q); gg.fill(); } });
       const e = hang[hang.length - 1], e0 = hang[hang.length - 3];
@@ -174,6 +180,8 @@ ohLook('antigravity', {
       K.shape('agsck', polyCircle(kx, ky, 10, 9, 12), AGY.scarf, { tex: .18, lw: 2.1 });
     }
   },
+
+  expr(state) { return state === 'think' || state === 'read' ? 'deadpan' : null; },
 
   readBook(K, b, V) {
     // her notepad, held up to read (and jot in)
