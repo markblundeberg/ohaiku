@@ -383,6 +383,33 @@ def t3_waiting(now=None):
     return out
 
 
+_t3_names = [0.0, {}]
+_UUID = r'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'
+
+
+def t3_ag_threads(now=None):
+    """{Antigravity conversation id: (T3 thread id, its title)}: the name you gave the thread in T3, which is better than
+    the conversation's own generated title. From T3's provider turns and threads. Every 10 s at most"""
+    now = now or time.time()
+    if now - _t3_names[0] < 10: return _t3_names[1]
+    out = {}
+    if t3_running(now) and os.path.exists(T3_STATE):
+        try:
+            with _ag_db(T3_STATE) as c:
+                rows = c.execute("select x.pid, x.thread_id, t.title from ("
+                                 "select provider_turn_id as pid, thread_id from orchestration_v2_projection_provider_turns "
+                                 "where provider_turn_id like '%antigravity%' union "
+                                 "select provider_thread_id, thread_id from orchestration_v2_projection_provider_threads "
+                                 "where provider = 'antigravity') x "
+                                 "join orchestration_v2_projection_threads t on t.thread_id = x.thread_id").fetchall()
+        except Exception: rows = []
+        for pid, tid, title in rows:
+            m = re.search(r'(?:antigravity%3A|native-thread:)' + _UUID, pid or '')
+            if m and title: out[m.group(1)] = (tid, title)
+    _t3_names[:] = [now, out]
+    return out
+
+
 FAKE_FLAGS = os.path.expanduser('~/.cache/ohaiku/fake-flags.json')
 FAKE_ASKS = os.path.expanduser('~/.cache/ohaiku/fake-asks.json')     # and a stall: {"session name": "command approval"}   # for testing the pop-up: {"session name": "the flag"}
 
@@ -572,11 +599,23 @@ def antigravity(now, within=2 * 3600):
                 if state == 'free': state = 'done' if age < DONE_S else ('asleep' if age > SLEEP_S else 'free')
                 wsn = os.path.basename(re.sub(r'["\]\[/]+$', '', str(ws or '')).rstrip('/'))
                 name = (title or '').strip() or wsn or 'Antigravity'
+                t3 = t3_ag_threads(now).get(cid) if root.startswith('~/.t3/') else None
                 sub = bool(depth and parent)
                 out.append(Agent(kind='sub' if sub else 'session', id='ag:' + cid, parent=('ag:' + parent) if sub else None, name=name,
                                  names=[name], state=state, cwd=wsn, sends=[], pid=None, sock=None, live=running, tool=tool, last_tool=tool,
                                  last_use=None, frame=None, model='gemini', age=age, look='look-antigravity', born=_ag_born.setdefault(cid, mt),
                                  today=0, flag=None if sub else _ag_flag(f), harness='antigravity'))
+                if t3: out[-1].t3 = t3
+    fresh = {}                                        # a conversation listed under two app-data dirs: the fresher entry
+    for a in out:
+        if a.id not in fresh or a.age < fresh[a.id].age: fresh[a.id] = a
+    out = list(fresh.values())
+    # the T3 thread's name, for the newest of its conversations (T3 may start a fresh one for the same thread)
+    newest = {}
+    for a in out:
+        t3 = getattr(a, 't3', None)
+        if t3 and (t3[0] not in newest or a.age < newest[t3[0]].age): newest[t3[0]] = a
+    for a in newest.values(): a.name = a.t3[1]; a.names = [a.t3[1]]
     return out
 
 
