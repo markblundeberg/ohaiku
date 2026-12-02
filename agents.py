@@ -356,7 +356,35 @@ def t3_running(now=None):
     return hit
 
 
-FAKE_FLAGS = os.path.expanduser('~/.cache/ohaiku/fake-flags.json')   # for testing the pop-up: {"session name": "the flag"}
+T3_STATE = os.path.expanduser('~/.t3/userdata/statev2.sqlite')
+T3_ASK = {'command': 'command approval', 'file-change': 'file approval', 'user_input': 'input needed'}
+_t3_wait = [0.0, {}]
+
+
+def t3_waiting(now=None):
+    """T3 Code's open approval requests (its threads stall on these): {'ag:<conversation id>' or 'title:<thread title>': what
+    it asks}, from its own state db, where a request is 'pending' until answered. Empty when T3 is closed. Every 2 s at most"""
+    now = now or time.time()
+    if now - _t3_wait[0] < 2: return _t3_wait[1]
+    out = {}
+    if t3_running(now) and os.path.exists(T3_STATE):
+        try:
+            with _ag_db(T3_STATE) as c:
+                rows = c.execute("select r.kind, r.provider_turn_id, t.title from orchestration_v2_projection_runtime_requests r "
+                                 "left join orchestration_v2_projection_threads t on t.thread_id = r.thread_id "
+                                 "where r.status in ('pending', 'waiting')").fetchall()
+        except Exception: rows = []
+        for kind, turn, title in rows:
+            what = T3_ASK.get(kind, 'permission prompt')
+            m = re.search(r'antigravity%3A([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})', turn or '')
+            if m: out['ag:' + m.group(1)] = what
+            if title: out['title:' + title] = what
+    _t3_wait[:] = [now, out]
+    return out
+
+
+FAKE_FLAGS = os.path.expanduser('~/.cache/ohaiku/fake-flags.json')
+FAKE_ASKS = os.path.expanduser('~/.cache/ohaiku/fake-asks.json')     # and a stall: {"session name": "command approval"}   # for testing the pop-up: {"session name": "the flag"}
 
 
 def scan(within=2 * 3600, now=None):
@@ -387,7 +415,9 @@ def scan(within=2 * 3600, now=None):
         age = now - mt
         state = p['state']
         tool = p['tool']
-        if L:                                         # the process says what it's doing right now
+        if p['entry'] == 't3-code' and 'title:' + name in t3_waiting(now):   # T3 holds its approval prompts itself
+            state, tool = 'ask', t3_waiting(now)['title:' + name]
+        elif L:                                       # the process says what it's doing right now
             st = L.get('status')
             if st == 'idle' and state in ('think', 'tool'): state = 'free'
             elif st == 'busy' and state == 'free': state = 'think'
@@ -422,6 +452,10 @@ def scan(within=2 * 3600, now=None):
             out.append(Agent(kind='sub', id=aid, parent=sid, name=desc or 'helper', names=[n for n in (title, aname) if n], state=sst, cwd=p['cwd'] or '', sends=q['sends'], pid=None, sock=None, live=False, tool=stool, last_tool=q['last_tool'],
                              model=q['model'], age=sage, look=_look(q['model'], aid, 'sub'), born=_first_time(sp), today=0, flag=None))
     out += antigravity(now, within)
+    try: asks = json.load(open(FAKE_ASKS))
+    except (OSError, ValueError): asks = {}
+    for a in out:
+        if a.name in asks: a.state, a.tool = 'ask', asks[a.name]
     return out
 
 
@@ -531,8 +565,9 @@ def antigravity(now, within=2 * 3600):
                 f = os.path.join(d, 'conversations', cid + '.db')
                 mt = max([_ag_time(lm)] + [os.path.getmtime(x) for x in (f, f + '-wal') if os.path.exists(x) and os.path.getsize(x)])   # (an empty -wal: any reader's open touches it)
                 running = status in AG_RUN
-                if killed or (now - mt > (600 if depth else within) and not running): continue
-                state, tool = _ag_step(f) if running else ('free', None)
+                ask = t3_waiting(now).get('ag:' + cid) if root.startswith('~/.t3/') else None   # stalled on an approval in T3
+                if killed or (now - mt > (600 if depth else within) and not running and not ask): continue
+                state, tool = ('ask', ask) if ask else _ag_step(f) if running else ('free', None)
                 age = now - mt
                 if state == 'free': state = 'done' if age < DONE_S else ('asleep' if age > SLEEP_S else 'free')
                 wsn = os.path.basename(re.sub(r'["\]\[/]+$', '', str(ws or '')).rstrip('/'))

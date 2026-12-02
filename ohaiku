@@ -83,6 +83,7 @@ GAL_SPACE = 2.8                                       # seconds between two of i
 KINDS = ['Sunflower', 'Daisy', 'Tulip', 'Rose', 'Poppy', 'Cherry', 'Cornflower', 'Marigold', 'Lotus', 'Dandelion', 'Cosmos', 'Pansy']
 SAYS = {'permission prompt': 'may I? (permission)', 'input needed': 'a question for you', 'dialog open': 'a dialog for you',
         'sandbox request': 'may I use the network?', 'worker request': 'a helper needs you', 'goal proposal': 'a goal for us?',
+        'command approval': 'may I run a command?', 'file approval': 'may I change a file?',
         'AskUserQuestion': 'a question for you', 'ExitPlanMode': 'plan ready!', 'PushNotification': 'psst'}
 
 
@@ -1557,9 +1558,10 @@ class App:
         return False
 
     def popups(self):
-        """while they're hidden, a session with a 🚩 waiting on you pops up anyway, and goes again once it's answered"""
+        """while they're hidden, a session waiting on you (a 🚩, a permission prompt, a question) pops up anyway, and goes
+        again once it's answered"""
         for c in self.agents.values():
-            want = self.hidden and not self.locked and not c.gone and c.agent.kind == 'session' and bool(getattr(c.agent, 'flag', None))
+            want = self.hidden and not self.locked and not c.gone and c.agent.kind == 'session' and c.needy()
             if want and not c.popped:
                 c.popped = True; self.layout(); c.x = c.slot; c.place(); c.win.show_all()
                 self.said.pop(c.agent.id, None)                 # (so it says its flag as it comes up)
@@ -2763,6 +2765,7 @@ class App:
                           looks=getattr(self, 'gal_looks', 0), cast=[n for n, _ in self.gal_cast] if self.gallery_on else [],
                           agents={c.agent.name: c.agent.state + (':' + c.agent.tool if c.agent.tool else '') for c in self.agents.values()},
                           flags={c.agent.name: dict(flag=c.agent.flag, popped=c.popped, shown=c.win.get_visible()) for c in self.agents.values() if getattr(c.agent, 'flag', None)},
+                          popped=[c.agent.name for c in self.agents.values() if c.popped],
                           pets=len(self.pets), snow=self.snow.kind if self.snow else None, theater=bool(self.theater),
                           where={c.agent.name: dict(x=round(c.x), y=round(c.y), on=c.on, home=self.workplace(c), state=c.state)
                                  for c in self.agents.values()})

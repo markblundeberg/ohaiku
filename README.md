@@ -107,7 +107,14 @@ you (a line that starts and ends with 🚩, outside code), ohaiku treats it as a
 red pennant by its name and says the flag once. It stays that way until you write to that session (a message from another
 session doesn't count), or until a later turn ends without a flag. **While they're hidden**, a flagged session pops up on
 its own in the corner, and goes again once it's answered, so you can keep the row out of the way and still see who's
-waiting on you. To try it: put `{"<session name>": "a test flag"}` in `~/.cache/ohaiku/fake-flags.json`.
+waiting on you. To try it: put `{"<session name>": "a test flag"}` in `~/.cache/ohaiku/fake-flags.json`. A session
+stuck at a permission prompt or a question pops up the same way (fake one with `{"<session name>": "command approval"}`
+in `~/.cache/ohaiku/fake-asks.json`).
+
+**T3 Code.** Sessions [T3 Code](https://t3.codes) runs (Claude Code and Antigravity underneath) show while T3 is open
+and leave when it closes. T3 keeps its own approval prompts, so ohaiku reads the open ones from T3's state database
+(`~/.t3/userdata/statev2.sqlite`, read-only): a thread waiting there to run a command or change a file shows as asking
+for permission, and pops up while the row is hidden.
 
 New pets announce themselves in an XP-style balloon: *Found New Hardware: Haiku 5.5. Your new Haiku is installed and
 ready to use.* While the screen is locked they hide and hold still.
