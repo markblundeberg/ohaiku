@@ -218,8 +218,13 @@ def _human(e):
     o = e.get('origin')
     if isinstance(o, dict) and o.get('kind'): return o['kind'] == 'human'
     c = (e.get('message') or {}).get('content')
-    if isinstance(c, str): return True
-    return isinstance(c, list) and not any(isinstance(b, dict) and b.get('type') == 'tool_result' for b in c)
+    if isinstance(c, list):
+        if any(isinstance(b, dict) and b.get('type') == 'tool_result' for b in c): return False
+        c = ''.join(b.get('text', '') for b in c if isinstance(b, dict))
+    return isinstance(c, str) and not c.startswith(T3_RELAYED)   # T3 Code gives no origin, and relays agents' messages as user turns
+
+
+T3_RELAYED = '[T3 Code: the agent '
 
 
 def _flag(path):
