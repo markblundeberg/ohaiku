@@ -332,6 +332,25 @@ def live_sessions():
     return out
 
 
+_t3 = [0.0, False]
+
+
+def t3_running(now=None):
+    """is T3 Code open? Its sessions (Claude Code with entrypoint 't3-code', and its Antigravity conversations) have no
+    entry in the live registry, so this is how we know they've closed: no process running from its AppImage (the app, its
+    node server, or the `t3` CLI's mount). Checked at most every 5 s"""
+    now = now or time.time()
+    if now - _t3[0] < 5: return _t3[1]
+    hit = False
+    for d in os.listdir('/proc'):
+        if not d.isdigit(): continue
+        try: exe = os.readlink('/proc/%s/exe' % d)   # the executable, not the arguments: a shell command may mention T3
+        except OSError: continue
+        if '/.mount_T3-Co' in exe or (os.path.basename(exe).startswith('T3-Code') and exe.endswith('.AppImage')): hit = True; break
+    _t3[:] = [now, hit]
+    return hit
+
+
 FAKE_FLAGS = os.path.expanduser('~/.cache/ohaiku/fake-flags.json')   # for testing the pop-up: {"session name": "the flag"}
 
 
@@ -350,6 +369,7 @@ def scan(within=2 * 3600, now=None):
         try: p = _parse(path)
         except OSError: continue
         if not L and (p['entry'] == 'cli' or (p['entry'] or '').startswith('sdk')): continue   # a command-line or headless (-p, Agent SDK) session whose process has exited: closed
+        if not L and p['entry'] == 't3-code' and not t3_running(now): continue   # T3 Code's, and T3 is closed
         title, aname, ai = p['title'], p['aname'], p['ai']
         if not title and not aname:
             t2, a2, ai2 = _whole_file_names(path); title, aname, ai = t2, a2, ai or ai2
@@ -493,6 +513,7 @@ def _ag_step(f):
 def antigravity(now, within=2 * 3600):
     out = []
     for root in AG_ROOTS:
+        if root.startswith('~/.t3/') and not t3_running(now): continue   # T3's conversations close with it
         for d in glob.glob(os.path.expanduser(root)):
             sf = os.path.join(d, 'conversation_summaries.db')
             if not os.path.exists(sf): continue
