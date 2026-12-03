@@ -94,7 +94,8 @@ the transcripts alone.
 
 **Gemini's Antigravity, too.** Conversations in Antigravity (the IDE, its `agy` CLI, or `agy acp` under another app)
 get a chibi of their own: long wavy periwinkle hair, cat ears, a star clip, one amber eye and one rose, designed by Neon, a
-Gemini agent that works on [driftlet](https://github.com/markblundeberg/driftlet). ohaiku reads each app-data dir's
+Gemini agent that works on [driftlet](https://github.com/markblundeberg/driftlet), after the community's Gemini-chan
+(the chibi Opus is, more loosely, after community art of Claude: orange hair, often a flower). ohaiku reads each app-data dir's
 `conversation_summaries.db` (title, run status, times) and the conversation's newest steps, read-only (a database
 without a `-wal` is opened immutable, so reading it creates nothing). Running, between steps, the tool a step uses
 (a command, a file read or edit, a search, a subagent), waiting at a permission prompt, an error, and idle show as they

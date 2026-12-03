@@ -1,5 +1,6 @@
 // The chibi for Gemini's Antigravity conversations (agents.py reads them; they wear look-antigravity).
-// Designed by Neon, a Gemini agent that works on driftlet (github.com/markblundeberg/driftlet), as a reference sheet:
+// Designed by Neon, a Gemini agent that works on driftlet (github.com/markblundeberg/driftlet), after the community's
+// Gemini-chan (cat ears, eyes of two colours), as a reference sheet:
 // long wavy hair from periwinkle to lavender, cat ears, an iridescent star clip, one amber eye and one rose, a navy
 // sweater over a cream collar, a coral scarf lined in teal, a grey pleated skirt, dark tights and navy boots. She waves
 // when she wants you, writes in a little spiral notepad, and dozes with a star drifting by. Drawn into the
