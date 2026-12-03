@@ -384,6 +384,8 @@ def t3_waiting(now=None):
 
 
 _t3_names = [0.0, {}]
+_t3_settled = {}                                       # T3 thread title -> when it settled (epoch s); filled with the names
+T3_SETTLED_S = 60                                      # a settled thread (a finished T3 subagent) stays this long, then goes
 _UUID = r'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'
 
 
@@ -403,14 +405,30 @@ def t3_ag_threads(now=None):
                                  "select provider_thread_id, thread_id from orchestration_v2_projection_provider_threads "
                                  "where provider = 'antigravity') x "
                                  "join orchestration_v2_projection_threads t on t.thread_id = x.thread_id").fetchall()
-                models = dict(c.execute("select thread_id, json_extract(payload_json, '$.modelSelection.model') "
-                                        "from orchestration_v2_projection_threads").fetchall())
-        except Exception: rows, models = [], {}
+                models, settled = {}, {}
+                for tid, title, model, st in c.execute("select thread_id, title, json_extract(payload_json, '$.modelSelection.model'), "
+                                                        "json_extract(payload_json, '$.settledAt') from orchestration_v2_projection_threads"):
+                    models[tid] = model
+                    if st and title: settled[title] = _iso(st)
+        except Exception: rows, models, settled = [], {}, {}
+        _t3_settled.clear(); _t3_settled.update(settled)
         for pid, tid, title in rows:
             m = re.search(r'(?:antigravity%3A|native-thread:)' + _UUID, pid or '')
             if m and title: out[m.group(1)] = (tid, title, models.get(tid) or '')
     _t3_names[:] = [now, out]
     return out
+
+
+def _iso(ts):
+    try: return calendar.timegm(time.strptime(ts[:19], '%Y-%m-%dT%H:%M:%S'))
+    except (TypeError, ValueError): return None
+
+
+def t3_settled(name, now=None):
+    """has T3 settled this thread (by title) more than T3_SETTLED_S ago? Then it's off the row"""
+    t3_ag_threads(now)
+    st = _t3_settled.get(name)
+    return bool(st and (now or time.time()) - st > T3_SETTLED_S)
 
 
 FAKE_FLAGS = os.path.expanduser('~/.cache/ohaiku/fake-flags.json')
@@ -442,6 +460,7 @@ def scan(within=2 * 3600, now=None):
             except (OSError, ValueError): pass
         if L and L.get('name'): title = L['name']
         name = title or aname or ai or (os.path.basename(p['cwd']) if p['cwd'] else sid[:8])
+        if p['entry'] == 't3-code' and t3_settled(name, now): continue      # a T3 subagent, finished and settled
         age = now - mt
         state = p['state']
         tool = p['tool']
@@ -622,7 +641,7 @@ def antigravity(now, within=2 * 3600):
         t3 = getattr(a, 't3', None)
         if t3 and (t3[0] not in newest or a.age < newest[t3[0]].age): newest[t3[0]] = a
     for a in newest.values(): a.name = a.t3[1]; a.names = [a.t3[1]]
-    return out
+    return [a for a in out if not (getattr(a, 't3', None) and t3_settled(a.t3[1], now))]
 
 
 if __name__ == '__main__':
