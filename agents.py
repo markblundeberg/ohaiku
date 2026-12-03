@@ -610,8 +610,8 @@ def antigravity(now, within=2 * 3600):
                                  today=0, flag=None if sub else _ag_flag(f), harness='antigravity'))
                 if t3:
                     out[-1].t3 = t3
-                    if 'claude' in t3[2]:                     # Claude, run by Antigravity: a Claude chibi
-                        out[-1].model, out[-1].look = t3[2], _look(t3[2], cid, 'session')
+                    if 'claude' in t3[2]:                     # Claude, run by Antigravity: the chibi Opus in Antigravity's ears, clip and scarf
+                        out[-1].model, out[-1].look = t3[2], 'look-antigravity-claude'
     fresh = {}                                        # a conversation listed under two app-data dirs: the fresher entry
     for a in out:
         if a.id not in fresh or a.age < fresh[a.id].age: fresh[a.id] = a

@@ -61,6 +61,24 @@ function agyEar(K, n, x, y, s, tw, yaw, back) {
   }
   g.restore();
 }
+// the scarf: coral, lined in teal, wound once, one end hanging in front with a teal fringe (torso coordinates)
+function agyScarf(K, V, c) {
+  const { yaw, M, b } = c, cy = Math.cos(yaw), sn = Math.sin(yaw), wf = Math.sqrt(cy * cy + .7 * sn * sn), X = x => x * wf, sd = V.side > 0 ? 1 : -1;
+  const sw = M.sway * -.2, flut = Math.sin(b * Math.PI) * 3;
+  const band = crSpline([[X(-30), -152], [X(30), -152], [X(37), -134], [X(28), -114], [X(-28), -114], [X(-37), -134]], true, 4);
+  K.shape('agscb', band, AGY.scarf, { tex: .18, lw: 2.2, shade: gg => { gg.fillStyle = AGY.scarfD; gg.globalAlpha = .55; gg.fillRect(X(10), -152, 40, 30); } });
+  K.ink('agsct', bez([X(-30), -118], [X(-12), -113], [X(12), -113], [X(30), -118], 8), 3.2, { color: AGY.teal, taper: false });
+  K.ink('agscf', bez([X(-34), -136], [X(-12), -128], [X(12), -128], [X(34), -136], 8), 1.3, { color: AGY.scarfD, alpha: .8 });
+  if (cy > -.05) {
+    const kx = X(-sd * 16), ky = -120, hang = bez([kx, ky], [kx - sd * 4, ky + 16], [kx + sw * .5 - sd * 2, ky + 34], [kx + sw - sd * 4 + flut * .3, ky + 50], 14);
+    const strip = _hkStrip(hang, 19);
+    K.shape('agsch', strip, AGY.scarf, { tex: .18, lw: 2.2, shade: gg => { gg.fillStyle = AGY.scarfD; gg.globalAlpha = .5; const q = chTr(strip, 4, 5); P2(gg, q); gg.fill(); } });
+    const e = hang[hang.length - 1], e0 = hang[hang.length - 3];
+    K.ink('agscl', [[e0[0] - 7, e0[1] + 1], [e0[0] + 7, e0[1] - 1]], 3.4, { color: AGY.teal, taper: false });
+    for (let j = -2; j <= 2; j++) K.ink('agscf' + j, [[e[0] + j * 2.8, e[1] - 1], [e[0] + j * 3.1 + flut * .1, e[1] + 8]], 1.6, { color: AGY.tealD, taper: false });
+    K.shape('agsck', polyCircle(kx, ky, 10, 9, 12), AGY.scarf, { tex: .18, lw: 2.1 });
+  }
+}
 function agyNotepad(K, n, w, h, scribble) {
   // a little spiral notepad (top-bound), held upright, origin at its top-centre
   K.shape(n, polyRect(-w / 2, 0, w, h), '#fffdf6', { tex: .05, lw: 2.2 });
@@ -165,20 +183,7 @@ ohLook('antigravity', {
       K.ink('agpk', [[off, -119], [off, -101]], 1, { color: AGY.collarD, taper: false });
       K.ink('agvr', [[off + X(-17), -131], [off, -98], [off + X(17), -131]], 2.6, { color: AGY.rib, taper: false });
     }
-    // the scarf: coral, lined in teal, wound once, one end hanging in front with a teal fringe
-    const band = crSpline([[X(-30), -152], [X(30), -152], [X(37), -134], [X(28), -114], [X(-28), -114], [X(-37), -134]], true, 4);
-    K.shape('agscb', band, AGY.scarf, { tex: .18, lw: 2.2, shade: gg => { gg.fillStyle = AGY.scarfD; gg.globalAlpha = .55; gg.fillRect(X(10), -152, 40, 30); } });
-    K.ink('agsct', bez([X(-30), -118], [X(-12), -113], [X(12), -113], [X(30), -118], 8), 3.2, { color: AGY.teal, taper: false });
-    K.ink('agscf', bez([X(-34), -136], [X(-12), -128], [X(12), -128], [X(34), -136], 8), 1.3, { color: AGY.scarfD, alpha: .8 });
-    if (cy > -.05) {
-      const kx = X(-sd * 16), ky = -120, hang = bez([kx, ky], [kx - sd * 4, ky + 16], [kx + sw * .5 - sd * 2, ky + 34], [kx + sw - sd * 4 + flut * .3, ky + 50], 14);
-      const strip = _hkStrip(hang, 19);
-      K.shape('agsch', strip, AGY.scarf, { tex: .18, lw: 2.2, shade: gg => { gg.fillStyle = AGY.scarfD; gg.globalAlpha = .5; const q = chTr(strip, 4, 5); P2(gg, q); gg.fill(); } });
-      const e = hang[hang.length - 1], e0 = hang[hang.length - 3];
-      K.ink('agscl', [[e0[0] - 7, e0[1] + 1], [e0[0] + 7, e0[1] - 1]], 3.4, { color: AGY.teal, taper: false });
-      for (let j = -2; j <= 2; j++) K.ink('agscf' + j, [[e[0] + j * 2.8, e[1] - 1], [e[0] + j * 3.1 + flut * .1, e[1] + 8]], 1.6, { color: AGY.tealD, taper: false });
-      K.shape('agsck', polyCircle(kx, ky, 10, 9, 12), AGY.scarf, { tex: .18, lw: 2.1 });
-    }
+    agyScarf(K, V, c);
   },
 
   expr(state) { return state === 'think' || state === 'read' ? 'deadpan' : null; },
@@ -208,4 +213,25 @@ ohLook('antigravity', {
   },
 
 
+});
+
+// Claude, run through Antigravity (a Gemini plan can pick a Claude model): the chibi Opus in Antigravity's things,
+// her cat ears, her star clip and her scarf, as if borrowed. agents.py gives it to an Antigravity conversation whose
+// T3 thread runs a Claude model.
+ohLook('antigravity-claude', {
+  base: 0,
+  clip(K, x, y, k, yaw) { HK_LOOKS.antigravity.clip(K, x, y, k, yaw); },
+  petals(K, V, yaw, ex) {
+    _hkOpusPetals(K, V, yaw, ex);
+    // the ears go on after the hair's petals and under its dome, which hides their bases
+    const sn = Math.sin(yaw), back = Math.cos(yaw) <= -.15, t = (ex && ex.t) || 0, sd = V.side > 0 ? 1 : -1;
+    const tw = s => (OH_STATE === 'think' && s === sd ? .18 * Math.max(0, Math.sin(t * 5)) ** 8 : 0) + (OH_STATE === 'ask' ? -.1 * s : 0);
+    for (const s of [-1, 1]) {
+      const [x, , ws, vis] = _hkFaceP(s * 40, 0, yaw, 66);
+      if (!(back || vis || Math.abs(sn) < .5)) continue;
+      const g = K.g; g.save(); g.translate(x * (back ? -1 : 1) * 1.08, -80 + (1 - ws) * 4); g.scale(1.2, 1.2);   // (up and out, clear of the petals)
+      agyEar(K, 'acle' + s, 0, 0, s * (back ? -1 : 1), tw(s), yaw, back); g.restore();
+    }
+  },
+  torso(K, V, c) { _hkOpusBody(K, V, c.yaw, c.M); agyScarf(K, V, c); },
 });

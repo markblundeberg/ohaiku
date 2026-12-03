@@ -112,8 +112,8 @@ stuck at a permission prompt or a question pops up the same way (fake one with `
 in `~/.cache/ohaiku/fake-asks.json`).
 
 **T3 Code.** Sessions [T3 Code](https://t3.codes) runs (Claude Code and Antigravity underneath) show while T3 is open
-and leave when it closes, and an Antigravity conversation goes by its thread's name in T3 (and wears a Claude chibi if the thread runs a Claude
-model through Antigravity). T3 keeps its own approval prompts, so ohaiku reads the open ones from T3's state database
+and leave when it closes, and an Antigravity conversation goes by its thread's name in T3 (a thread running a Claude model through Antigravity
+gets the chibi Opus wearing Neon's cat ears, star clip and scarf). T3 keeps its own approval prompts, so ohaiku reads the open ones from T3's state database
 (`~/.t3/userdata/statev2.sqlite`, read-only): a thread waiting there to run a command or change a file shows as asking
 for permission, and pops up while the row is hidden.
 

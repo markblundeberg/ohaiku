@@ -1,5 +1,5 @@
 // node bake.mjs [--px 160] [--out ../share] [--who 0,3,opus2]  — bakes share/<who>/<state>.png strips + sheets.json
-//   for the twelve Haiku variants, eight chibi-Opus variants and Antigravity's chibi (antigravity.js). Custom looks (see ohLook in haiku.js) come from
+//   for the twelve Haiku variants, eight chibi-Opus variants and Antigravity's chibis (antigravity.js: Neon's, and Claude in Antigravity's things). Custom looks (see ohLook in haiku.js) come from
 //   --looks DIR (default ~/.config/ohaiku/looks): --who look:NAME bakes one as share/look-NAME (and look-NAME-VARIANT
 //   for each of its variants); --who looks bakes them all
 import puppeteer from 'puppeteer-core';
@@ -7,7 +7,7 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const px = +arg('px', 160), out = path.resolve(here, arg('out', '../share'));
-let who = (arg('who', '0,1,2,3,4,5,6,7,8,9,10,11,opus0,opus1,opus2,opus3,opus4,opus5,opus6,opus7,look:antigravity')).split(',').map(w => /^(opus|look)/.test(w) ? w : +w);
+let who = (arg('who', '0,1,2,3,4,5,6,7,8,9,10,11,opus0,opus1,opus2,opus3,opus4,opus5,opus6,opus7,look:antigravity,look:antigravity-claude')).split(',').map(w => /^(opus|look)/.test(w) ? w : +w);
 const looksDir = arg('looks', path.join(os.homedir(), '.config/ohaiku/looks'));
 fs.mkdirSync(out, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: true, args: ['--allow-file-access-from-files'] });
