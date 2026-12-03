@@ -388,8 +388,9 @@ _UUID = r'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'
 
 
 def t3_ag_threads(now=None):
-    """{Antigravity conversation id: (T3 thread id, its title)}: the name you gave the thread in T3, which is better than
-    the conversation's own generated title. From T3's provider turns and threads. Every 10 s at most"""
+    """{Antigravity conversation id: (T3 thread id, its title, its model)}: the name you gave the thread in T3, which is
+    better than the conversation's own generated title, and the model picked for it (Antigravity can run Claude too).
+    From T3's provider turns and threads. Every 10 s at most"""
     now = now or time.time()
     if now - _t3_names[0] < 10: return _t3_names[1]
     out = {}
@@ -402,10 +403,12 @@ def t3_ag_threads(now=None):
                                  "select provider_thread_id, thread_id from orchestration_v2_projection_provider_threads "
                                  "where provider = 'antigravity') x "
                                  "join orchestration_v2_projection_threads t on t.thread_id = x.thread_id").fetchall()
-        except Exception: rows = []
+                models = dict(c.execute("select thread_id, json_extract(payload_json, '$.modelSelection.model') "
+                                        "from orchestration_v2_projection_threads").fetchall())
+        except Exception: rows, models = [], {}
         for pid, tid, title in rows:
             m = re.search(r'(?:antigravity%3A|native-thread:)' + _UUID, pid or '')
-            if m and title: out[m.group(1)] = (tid, title)
+            if m and title: out[m.group(1)] = (tid, title, models.get(tid) or '')
     _t3_names[:] = [now, out]
     return out
 
@@ -605,7 +608,10 @@ def antigravity(now, within=2 * 3600):
                                  names=[name], state=state, cwd=wsn, sends=[], pid=None, sock=None, live=running, tool=tool, last_tool=tool,
                                  last_use=None, frame=None, model='gemini', age=age, look='look-antigravity', born=_ag_born.setdefault(cid, mt),
                                  today=0, flag=None if sub else _ag_flag(f), harness='antigravity'))
-                if t3: out[-1].t3 = t3
+                if t3:
+                    out[-1].t3 = t3
+                    if 'claude' in t3[2]:                     # Claude, run by Antigravity: a Claude chibi
+                        out[-1].model, out[-1].look = t3[2], _look(t3[2], cid, 'session')
     fresh = {}                                        # a conversation listed under two app-data dirs: the fresher entry
     for a in out:
         if a.id not in fresh or a.age < fresh[a.id].age: fresh[a.id] = a
