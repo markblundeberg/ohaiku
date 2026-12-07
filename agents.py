@@ -18,6 +18,7 @@ Agent.flag is the session's own 🚩 line, if its newest turn-end has one (a lin
 waiting on you for that) and you haven't written to it since; else None. A peer's message doesn't clear it.
 """
 import calendar, glob, hashlib, json, os, re, time
+import sender
 
 ROOT = os.path.expanduser('~/.claude/projects')
 LIVE = os.path.expanduser('~/.claude/sessions')       # <pid>.json for each running Claude Code process
@@ -213,21 +214,9 @@ def _flag_line(text):
 
 
 def _human(e):
-    """a message Mark wrote (or an interrupt, or a slash command): not a tool result, a peer's message or a harness note"""
-    if e.get('type') != 'user' or e.get('isMeta') or e.get('isCompactSummary') or e.get('isSidechain'): return False
-    o = e.get('origin')
-    if isinstance(o, dict) and o.get('kind'): return o['kind'] == 'human'
-    c = (e.get('message') or {}).get('content')
-    if isinstance(c, list):
-        if any(isinstance(b, dict) and b.get('type') == 'tool_result' for b in c): return False
-        c = ''.join(b.get('text', '') for b in c if isinstance(b, dict))
-    return isinstance(c, str) and not T3_RELAYED.match(c)   # T3 Code gives no origin, and relays agents' messages as user turns
-
-
-# T3 Code's own turns, which carry no origin: another agent's message to this thread ("[T3 Code: the agent in T3
-# thread …"), a scheduled task firing ("[T3 Code: scheduled task …"), a child thread's completion, and its restart notice
-T3_RELAYED = re.compile(r'\s*(?:\[T3 Code: |Delegated task \S+ \(.*?\) in child thread \S+ \[\w+\]'
-                        r'|Note: the T3 server restarted, and this background work)')
+    """a message you wrote (or an interrupt, or a slash command): not a tool result, another agent's message, a relay or
+    a harness note. sender.py knows every harness's shapes"""
+    return sender.is_you(e)
 
 
 def _flag(path):

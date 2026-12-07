@@ -106,7 +106,9 @@ yet: typing to it, or clicking through to its window.
 **Flags.** If you ask your agents to end a turn with a line like `🚩 Approve the push to main? 🚩` whenever they need
 you (a line that starts and ends with 🚩, outside code), ohaiku treats it as a standing request: that chibi waves with a
 red pennant by its name and says the flag once. It stays that way until you write to that session (a message from another
-session doesn't count), or until a later turn ends without a flag. **While they're hidden**, a flagged session pops up on
+session, a helper's report or a harness note doesn't count: `sender.py` tells your messages from everything else
+in Claude Code, VS Code and T3 Code transcripts, and `python3 sender.py --test` checks it against every shape it knows),
+or until a later turn ends without a flag. A helper's flag is for the agent that started it, so helpers never wave one. **While they're hidden**, a flagged session pops up on
 its own in the corner, and goes again once it's answered, so you can keep the row out of the way and still see who's
 waiting on you. To try it: put `{"<session name>": "a test flag"}` in `~/.cache/ohaiku/fake-flags.json`. A session
 stuck at a permission prompt or a question pops up the same way (fake one with `{"<session name>": "command approval"}`
