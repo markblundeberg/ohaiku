@@ -1481,7 +1481,9 @@ class App:
             self.flyers = []
         if self.snow: (self.snow.win.hide() if v else (not self.hidden and self.snow.win.show_all()))
         for c in self.everyone() + ([self.placard] if self.placard else []):
-            if v: c.win.hide()
+            if v:
+                c.win.hide()
+                if getattr(c, 'popped', False): c.popped = False      # so it pops up again (and says its flag) when you're back
             elif not self.hidden: c.win.show_all()
         if v:
             for b in self.speeches: b.win.destroy()
