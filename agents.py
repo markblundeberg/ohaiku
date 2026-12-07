@@ -221,10 +221,13 @@ def _human(e):
     if isinstance(c, list):
         if any(isinstance(b, dict) and b.get('type') == 'tool_result' for b in c): return False
         c = ''.join(b.get('text', '') for b in c if isinstance(b, dict))
-    return isinstance(c, str) and not c.startswith(T3_RELAYED)   # T3 Code gives no origin, and relays agents' messages as user turns
+    return isinstance(c, str) and not T3_RELAYED.match(c)   # T3 Code gives no origin, and relays agents' messages as user turns
 
 
-T3_RELAYED = '[T3 Code: the agent '
+# T3 Code's own turns, which carry no origin: another agent's message to this thread ("[T3 Code: the agent in T3
+# thread …"), a scheduled task firing ("[T3 Code: scheduled task …"), a child thread's completion, and its restart notice
+T3_RELAYED = re.compile(r'\s*(?:\[T3 Code: |Delegated task \S+ \(.*?\) in child thread \S+ \[\w+\]'
+                        r'|Note: the T3 server restarted, and this background work)')
 
 
 def _flag(path):
