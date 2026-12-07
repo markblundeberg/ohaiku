@@ -385,6 +385,7 @@ def t3_waiting(now=None):
 
 _t3_names = [0.0, {}]
 _t3_settled = {}                                       # T3 thread title -> when it settled (epoch s); filled with the names
+_t3_subs = set()                                       # titles and ids of T3 threads that are another agent's subagent (helpers)
 T3_SETTLED_S = 60                                      # a settled thread (a finished T3 subagent) stays this long, then goes
 _UUID = r'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'
 
@@ -406,12 +407,16 @@ def t3_ag_threads(now=None):
                                  "where provider = 'antigravity') x "
                                  "join orchestration_v2_projection_threads t on t.thread_id = x.thread_id").fetchall()
                 models, settled = {}, {}
+                subs = {r[0] for r in c.execute("select child_thread_id from orchestration_v2_projection_subagents "
+                                                "where child_thread_id is not null")}
                 for tid, title, model, st in c.execute("select thread_id, title, json_extract(payload_json, '$.modelSelection.model'), "
                                                         "json_extract(payload_json, '$.settledAt') from orchestration_v2_projection_threads"):
                     models[tid] = model
                     if st and title: settled[title] = _iso(st)
-        except Exception: rows, models, settled = [], {}, {}
+                    if tid in subs and title: subs.add(title)
+        except Exception: rows, models, settled, subs = [], {}, {}, set()
         _t3_settled.clear(); _t3_settled.update(settled)
+        _t3_subs.clear(); _t3_subs.update(subs)
         for pid, tid, title in rows:
             m = re.search(r'(?:antigravity%3A|native-thread:)' + _UUID, pid or '')
             if m and title: out[m.group(1)] = (tid, title, models.get(tid) or '')
@@ -422,6 +427,13 @@ def t3_ag_threads(now=None):
 def _iso(ts):
     try: return calendar.timegm(time.strptime(ts[:19], '%Y-%m-%dT%H:%M:%S'))
     except (TypeError, ValueError): return None
+
+
+def t3_helper(key, now=None):
+    """is this T3 thread (by title or thread id) a subagent another agent started? Its 🚩 lines are for that agent, not
+    for you, so they don't pop it up (a permission prompt still does: that one is yours)"""
+    t3_ag_threads(now)
+    return key in _t3_subs
 
 
 def t3_settled(name, now=None):
@@ -478,7 +490,7 @@ def scan(within=2 * 3600, now=None):
         if state == 'free': state = 'done' if age < DONE_S else ('asleep' if age > SLEEP_S else 'free')
         out.append(Agent(kind='session', id=sid, parent=None, name=name, names=[n for n in (title, aname) if n], state=state, cwd=p['cwd'] or '',
                          sends=p['sends'], pid=int(L['pid']) if L else None, sock=(L or {}).get('messagingSocketPath'), live=bool(L), tool=tool, last_tool=p['last_tool'], last_use=p['last_use'], frame=p['frame'], model=p['model'],
-                         age=age, look=_look(p['model'], sid, 'session'), born=_first_time(path), today=work_today(path), flag=fake.get(name) or _flag(path)))
+                         age=age, look=_look(p['model'], sid, 'session'), born=_first_time(path), today=work_today(path), flag=fake.get(name) or (None if p['entry'] == 't3-code' and t3_helper(name, now) else _flag(path))))
         # subagents: shown while they run, and briefly once they finish
         for sp in glob.glob(os.path.join(os.path.dirname(path), sid, 'subagents', 'agent-*.jsonl')):
             try: smt = os.path.getmtime(sp)
@@ -626,7 +638,7 @@ def antigravity(now, within=2 * 3600):
                 out.append(Agent(kind='sub' if sub else 'session', id='ag:' + cid, parent=('ag:' + parent) if sub else None, name=name,
                                  names=[name], state=state, cwd=wsn, sends=[], pid=None, sock=None, live=running, tool=tool, last_tool=tool,
                                  last_use=None, frame=None, model='gemini', age=age, look='look-antigravity', born=_ag_born.setdefault(cid, mt),
-                                 today=0, flag=None if sub else _ag_flag(f), harness='antigravity'))
+                                 today=0, flag=None if sub or (t3 and t3_helper(t3[0], now)) else _ag_flag(f), harness='antigravity'))
                 if t3:
                     out[-1].t3 = t3
                     if 'claude' in t3[2]:                     # Claude, run by Antigravity: the chibi Opus in Antigravity's ears, clip and scarf
