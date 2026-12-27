@@ -583,6 +583,13 @@ def _ag_flag(f):
     return _flag_line(max(texts, key=len)) if texts else None
 
 
+def _ag_empty(f):
+    """was this conversation opened and never written in? (T3 Code can open two for one thread and use only the second)"""
+    try:
+        with _ag_db(f) as c: return not c.execute('select 1 from steps limit 1').fetchone()
+    except Exception: return False
+
+
 def _ag_step(f):
     """(state, tool) from a conversation's newest steps"""
     try:
@@ -620,6 +627,7 @@ def antigravity(now, within=2 * 3600):
                 running = status in AG_RUN
                 ask = t3_waiting(now).get('ag:' + cid) if root.startswith('~/.t3/') else None   # stalled on an approval in T3
                 if killed or (now - mt > (600 if depth else within) and not running and not ask): continue
+                if not running and not ask and _ag_empty(f): continue
                 state, tool = ('ask', ask) if ask else _ag_step(f) if running else ('free', None)
                 age = now - mt
                 if state == 'free': state = 'done' if age < DONE_S else ('asleep' if age > SLEEP_S else 'free')
